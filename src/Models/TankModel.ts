@@ -41,8 +41,8 @@ export function createTankModel(
 ): TankModel {
   const cube = createMesh(gl, createCube(1, 0.7, 1.05, true));
   const wheels = createMesh(gl, createPrism(0.28, 2.2, 4));
-  const rotWheels1 = createMesh(gl, createPrism(0.3,1,5));
-  const rotWheels2 = createMesh(gl, createPrism(0.2,1,5));
+  const rotWheels1 = createMesh(gl, createPrism(0.3,1,3));
+  const rotWheels2 = createMesh(gl, createPrism(0.2,1,3));
   const cannonMesh = createMesh(gl, createPrism(0.28, CANNON_BARREL_LENGTH, 8, true));
   const triangularPiece = createMesh(gl, createTriangularPrism(0.65, 0.65, 1.9, false, true));
   const wheelBorder = createMesh(gl, createTriangularPrism(0.65, 0.65, 1.8, true));

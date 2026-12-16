@@ -20,6 +20,12 @@ export type Mesh = {
 
 export type CameraMode = 'follow' | 'elevated' | 'firstPerson';
 
+type Geometry = {
+  vertices: Float32Array;
+  indices: Uint16Array;
+  hasUV?: boolean;
+};
+
 export function setTankPartModelMatrix(
   out: mat4,
   part: TankPart,
@@ -87,12 +93,6 @@ export function computeViewMatrix(
         );
         return mat4.lookAt(view,eye, target, [0,1,0]);
     }
-
-type Geometry = {
-  vertices: Float32Array;
-  indices: Uint16Array;
-  hasUV?: boolean;
-};
 
 export function getContext(canvas: HTMLCanvasElement): WebGL2RenderingContext {
   const gl = canvas.getContext('webgl2');
