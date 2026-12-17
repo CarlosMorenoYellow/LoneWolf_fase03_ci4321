@@ -4,10 +4,16 @@ import { mat4, vec3 } from 'gl-matrix';
 import { createFixedFunction } from './vendor/ff/ff';
 import { createSphere } from './Models/Sphere';
 import { createSurface } from './Models/Surface';
+import { createShipModel } from './Models/AutomatonDrop';
+import { ParticleSystem } from './Models/ParticleSystem';
 import { createBillboardMesh, type BillboardInstance } from './Models/Billboard';
 import { createWallMesh, type WallInstance, type WallScene } from './Models/WallModel';
 import { CANNON_BARREL_LENGTH, createTankModel, type TankPart, TURRET_PIVOT } from './Models/TankModel';
 import { createHUD, drawHUD } from './Models/HUD';
+import {
+  createParticleRenderer,
+  drawParticles,
+} from './FFRelatedFunctions/ParticleRenderer';
 import {
   createMesh,
   drawBillboards,
@@ -25,12 +31,14 @@ import {
   INACTIVE_COLOR,
   TankColor1,
   TankColor2,
+  bulletRoughness,
   ground1,
   ground2,
   skybox,
   tank1,
   wallBrick,
   wallEmblem,
+  Ships,
 } from './constants';
 
 type Projectile = {
@@ -41,9 +49,10 @@ type Projectile = {
 };
 
 type Target = {
-posicion: readonly [number, number, number];
-radio: number;
-activo: boolean;
+  posicion: readonly [number, number, number];
+  radio: number;
+  collisionRadius: number;
+  activo: boolean;
 };
 
 type PointXZ = {
@@ -290,6 +299,7 @@ let TankColorMultiplier: readonly [number, number, number, number] = TankColor1
   const keysPressed = new Set<string>();
   let rPressed: boolean = false;
   let spacePressed: boolean = false;
+  let explosionTestPressed = false;
   let power: number = 1;
 
   const projectile: Projectile = {
@@ -299,9 +309,9 @@ let TankColorMultiplier: readonly [number, number, number, number] = TankColor1
   radio: 0.15,
   };
   const targets: Target[] = [
-  { posicion: [1, 1.0, 0], radio: 0.35, activo: true },
-  { posicion: [3, 5, -6], radio: 0.35, activo: true },
-  { posicion: [-2, 7, -10], radio: 0.35, activo: true },
+  { posicion: [-6, 12, -12], radio: 2, collisionRadius: 1.2, activo: true },
+  { posicion: [3, 7, -6], radio: 2, collisionRadius: 1.2, activo: true },
+  { posicion: [-2, 9, -10], radio: 2, collisionRadius: 1.2, activo: true },
   ];
   let color2: readonly [number, number, number, number] = INACTIVE_COLOR
   let color3: readonly [number, number, number, number] = INACTIVE_COLOR
@@ -371,6 +381,7 @@ let TankColorMultiplier: readonly [number, number, number, number] = TankColor1
         TankColorMultiplier = order[nextIndex]
       }
       if (e.code === 'KeyR' && !e.repeat) rPressed = true;
+      if (e.code === 'KeyE' && !e.repeat) explosionTestPressed = true;
       if (e.repeat) return;
 
       switch (e.code) {
@@ -414,6 +425,7 @@ let TankColorMultiplier: readonly [number, number, number, number] = TankColor1
     keysPressed.clear();
     rPressed = false;
     spacePressed = false;
+    explosionTestPressed = false;
     power = 1;
 
     projectile.loaded = true;
@@ -449,7 +461,7 @@ let TankColorMultiplier: readonly [number, number, number, number] = TankColor1
     }
   }
 
-  function update(dt:number, walls: readonly WallInstance[]): void {
+  function update(dt:number, walls: readonly WallInstance[], particleSystem: ParticleSystem): void {
     const velocidadTanque = 2.5;
     const velocidadGiro = 1.5;
     const velocidadCanon = 0.8;
@@ -582,10 +594,11 @@ let TankColorMultiplier: readonly [number, number, number, number] = TankColor1
           const dx = target.posicion[0] - puntoCercano[0];
           const dy = target.posicion[1] - puntoCercano[1];
           const dz = target.posicion[2] - puntoCercano[2];
-          const radioColision = projectile.radio + target.radio;
+          const radioColision = projectile.radio + target.collisionRadius;
 
           if (dx * dx + dy * dy + dz * dz <= radioColision * radioColision) {
             target.activo = false;
+            particleSystem.emitBurst('explosion', target.posicion, 70);
             projectile.loaded = true;
             break;
           }
@@ -597,15 +610,35 @@ let TankColorMultiplier: readonly [number, number, number, number] = TankColor1
         projectile.loaded = true;
       }
     }
+
+    targets.forEach((target, index) => {
+      const emitterId = `target-smoke-${index}`;
+      
+      if (target.activo) {
+        particleSystem.emitAtRate(
+          emitterId,
+          'smoke',
+          [target.posicion[0], target.posicion[1] + target.radio, target.posicion[2]],
+          5,
+          dt,
+        );
+      } else {
+        particleSystem.stopEmitter(emitterId);
+      }
+    });
   }
 
 async function run(canvas: HTMLCanvasElement): Promise<void> {
   const gl = getContext(canvas);
   const ff = createFixedFunction(gl, {debug: true});
+  const particleSystem = new ParticleSystem();
+  const particleRenderer = createParticleRenderer(gl);
 
   setupState(gl, canvas);
   const sceneCamera = setupScene(ff);
   const chassisTexture = await loadTexture(gl, tank1);
+  const shipTexture = await loadTexture(gl, Ships);
+  const bulletTexture = await loadTexture(gl, bulletRoughness);
   const skyboxTexture = await loadTexture(gl, skybox);
   const groundTexture = [await loadTexture (gl, ground1), await loadTexture (gl,ground2)]
   const brickTexture = await loadTexture(gl, wallBrick);
@@ -618,8 +651,9 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
   ]);
 
   const ground = createMesh(gl, createSurface(100, 100, true));
-  const sphere = createMesh(gl, createSphere(projectile.radio));
+  const sphere = createMesh(gl, createSphere(projectile.radio, 16, 32, true));
   const tank = createTankModel(gl, color2, color3, chassisTexture);
+  const ship = createShipModel(gl, shipTexture);
   const hud = createHUD(gl);
   const Skybox = createMesh(gl, createSphere(80, 32, 64, true))
   const billboardMesh = createBillboardMesh(gl);
@@ -709,7 +743,14 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
     tank.powerIndicatorMedium.color = power >= 2 ? ACTIVE_COLOR : INACTIVE_COLOR;
     const previousTankX = variablesControl.TankX;
     const previousTankZ = variablesControl.TankZ;
-    update(dt, walls);
+    update(dt, walls, particleSystem);
+    if (explosionTestPressed) {
+      const testTarget = targets[0];
+      if (!testTarget) throw new Error('No hay un blanco disponible para probar la explosión.');
+      particleSystem.emitBurst('explosion', testTarget.posicion, 70);
+      explosionTestPressed = false;
+    }
+
     const distanceX = variablesControl.TankX - previousTankX;
     const distanceZ = variablesControl.TankZ - previousTankZ;
     const [forwardX, forwardZ] = getTankMovementDirection();
@@ -733,6 +774,12 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
           muzzle.direction[2] * velocidadInicial,
         ];
         projectile.loaded = false;
+        particleSystem.emitBurst(
+          'cannonSparks',
+          muzzle.position,
+          16,
+          muzzle.direction,
+        );
       }
       spacePressed = false;
     }
@@ -747,6 +794,26 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
       muzzle.direction,
       sceneCamera.view,
     );
+    const cameraWorld = mat4.create();
+    if (!mat4.invert(cameraWorld, viewMatrix)) {
+      throw new Error('No se pudo invertir la vista para orientar el polvo.');
+    }
+
+    const dustDirection: [number, number, number] = [
+      cameraWorld[0]!,
+      0,
+      cameraWorld[2]!,
+    ];
+    particleSystem.emitAtRate(
+      'dust',
+      'dust',
+      [variablesControl.TankX, 0.3, variablesControl.TankZ],
+      35,
+      dt,
+      dustDirection,
+    );
+    particleSystem.update(dt);
+
     ff.setViewMatrix(viewMatrix);
     ff.setProjectionMatrix(sceneCamera.projection);
 
@@ -761,6 +828,7 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
       viewMatrix,
       tank.parts,
       tank.rotatingWheels,
+      ship,
       TankColorMultiplier,
       variablesControl.TankX,
       variablesControl.TankZ,
@@ -768,11 +836,18 @@ async function run(canvas: HTMLCanvasElement): Promise<void> {
       variablesControl.turretHeading,
       TURRET_PIVOT,
       sphere,
+      bulletTexture,
       projectile.loaded ? muzzle.position : projectile.position,
       targets,
-      projectile.radio,
     );
     drawBillboards(gl, ff, billboardMesh, billboards, viewMatrix);
+    drawParticles(
+      gl,
+      ff,
+      particleRenderer,
+      particleSystem.particles,
+      viewMatrix,
+    );
     const score = targets.filter((target) => !target.activo).length * 100;
     drawHUD(
       gl,

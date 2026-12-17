@@ -17,6 +17,7 @@ export const NORMAL_OFFSET_BYTES = 3 * 4;
 //Texturas
 
 export const tank1 = new URL('./Textures/Tank/green_metal_rust_diff_4k.jpg', import.meta.url).href;
+export const bulletRoughness = new URL('./Textures/bullet/metal_9_roughness-1K.png', import.meta.url).href;
 
 export const ground1 = new URL('./Textures/Floor/Ground103_1K-PNG_Color.png', import.meta.url).href;
 export const ground2 = new URL('./Textures/Floor/Ground103_1K-PNG_AmbientOcclusion.png', import.meta.url).href;
@@ -25,3 +26,5 @@ export const skybox = new URL('./Textures/Skybox/ringed_gas_giant_planet.png', i
 
 export const wallBrick = new URL('./Textures/Walls/Brick_05-128x128.png', import.meta.url).href;
 export const wallEmblem = new URL('./Textures/Walls/AutomatonEmblem.png', import.meta.url).href;
+
+export const Ships = new URL('./Textures/AuromatonDrop/Metal_Floor_01_basecolor.jpg', import.meta.url).href;

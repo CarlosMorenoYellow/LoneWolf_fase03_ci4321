@@ -3,8 +3,7 @@ import { createPrism } from './Prism';
 import { createTriangularPrism } from './TriangularPrism';
 import { createMesh, type Mesh } from '../FFRelatedFunctions/functions';
 import { ACTIVE_COLOR, INACTIVE_COLOR } from '../constants';
-
-export type Color = readonly [number, number, number, number];
+import { Color } from '../FFRelatedFunctions/functions';
 
 export const CANNON_BARREL_LENGTH = 2.2;
 export const TURRET_PIVOT = [0.2, 0.9, 0.05] as const;
@@ -19,6 +18,7 @@ export type TankPart = {
   rotationZ?: number;
   turretMounted?: boolean;
   texture?: WebGLTexture;
+  usePartColorForTexture?: boolean;
 };
 
 export type RotatingWheel = TankPart & {
@@ -62,12 +62,16 @@ export function createTankModel(
     position: [0.58, 0.55, 0.8],
     scale: [0.4, 0.5, 0.5],
     color: highPowerColor,
+    texture: chassisTexture,
+    usePartColorForTexture: true,
   };
   const powerIndicatorMedium: TankPart = {
     mesh: cube,
     position: [0.02, 0.55, 0.8],
     scale: [0.4, 0.5, 0.5],
     color: mediumPowerColor,
+    texture: chassisTexture,
+    usePartColorForTexture: true,
   };
   const rotatingWheels: TankPart[] = [
     {
@@ -283,6 +287,8 @@ export function createTankModel(
       position: [-0.56, 0.55, 0.8],
       scale: [0.4, 0.5, 0.5],
       color: ACTIVE_COLOR,
+      texture: chassisTexture,
+      usePartColorForTexture: true,
     },
   ];
 

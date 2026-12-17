@@ -1,6 +1,7 @@
 import { mat3, mat4, ReadonlyVec3, vec3 } from 'gl-matrix';
 import { ATTRIB, LIGHTING, createFixedFunction, TEXTURE_UNIT, TEXTURE_2D as FF_TEXTURE_2D, } from '../vendor/ff/ff';
 import type { TankPart } from '../Models/TankModel';
+import type { ShipModel } from '../Models/AutomatonDrop';
 import type { BillboardInstance } from '../Models/Billboard';
 import type { WallScene } from '../Models/WallModel';
 import {
@@ -12,6 +13,8 @@ import {
 } from '../constants';
 
 type FF = ReturnType<typeof createFixedFunction>;
+
+export type Color = readonly [number, number, number, number];
 
 export type Mesh = {
   vao: WebGLVertexArrayObject;
@@ -298,6 +301,7 @@ export function render(
   viewMatrix: mat4,
   tankParts: readonly TankPart[],
   tankWheels: readonly TankPart[],
+  ship: ShipModel,
   TankColorMultiplier: readonly [number, number, number, number],
   tankX: number,
   tankZ: number,
@@ -305,13 +309,13 @@ export function render(
   turretHeading: number,
   turretPivot: ReadonlyVec3,
   sphere: Mesh,
+  projectileTexture: WebGLTexture,
   spherePosition: readonly [number, number, number],
   targets: readonly {
     posicion: readonly [number, number, number];
     radio: number;
     activo: boolean;
   }[],
-  projectileRadius: number,
 ): void {
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
@@ -413,7 +417,9 @@ export function render(
   ff.disable(FF_TEXTURE_2D);
 
   for (const part of tankParts) {
-    const materialColor = part.texture ? TankColorMultiplier : part.color;
+    const materialColor = part.texture && !part.usePartColorForTexture
+      ? TankColorMultiplier
+      : part.color;
 
     if (part.texture) {
       gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
@@ -443,26 +449,62 @@ export function render(
     ff.drawElements(gl.TRIANGLES, wheel.mesh.indexCount, gl.UNSIGNED_SHORT, 0);
   }
 
-  const sphereColor = [0x1d / 255, 0x41 / 255, 0x70 / 255, 1] as const;
+  const drawAutomatonDropAt = (
+    position: readonly [number, number, number],
+    scale: number,
+  ): void => {
+    for (const part of ship.parts) {
+      const materialColor = part.texture && !part.usePartColorForTexture
+        ? TankColorMultiplier
+        : part.color;
+
+      if (part.texture) {
+        gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
+        gl.bindTexture(gl.TEXTURE_2D, part.texture);
+        ff.enable(FF_TEXTURE_2D);
+      } else {
+        ff.disable(FF_TEXTURE_2D);
+      }
+
+      ff.setMaterial({ ambient: materialColor, diffuse: materialColor });
+      mat4.fromTranslation(model, position);
+      mat4.scale(model, model, [scale, scale, scale]);
+      mat4.translate(model, model, [
+        part.position[0] - ship.origin[0],
+        part.position[1] - ship.origin[1],
+        part.position[2] - ship.origin[2],
+      ]);
+      if (part.rotationX !== undefined) mat4.rotateX(model, model, part.rotationX);
+      if (part.rotationY !== undefined) mat4.rotateY(model, model, part.rotationY);
+      if (part.rotationZ !== undefined) mat4.rotateZ(model, model, part.rotationZ);
+      mat4.scale(model, model, part.scale);
+
+      ff.setModelMatrix(model);
+      ff.setNormalMatrix(mat3.normalFromMat4(normalMatrix, model));
+      gl.bindVertexArray(part.mesh.vao);
+      ff.drawElements(gl.TRIANGLES, part.mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+    }
+
+    ff.disable(FF_TEXTURE_2D);
+  };
+
+  const sphereColor = [0.8, 0.8, 0.8, 1] as const;
   ff.setMaterial({ ambient: sphereColor, diffuse: sphereColor });
+  gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
+  gl.bindTexture(gl.TEXTURE_2D, projectileTexture);
+  ff.enable(FF_TEXTURE_2D);
   mat4.fromTranslation(model, spherePosition);
   ff.setModelMatrix(model);
   ff.setNormalMatrix(mat3.normalFromMat4(normalMatrix, model));
   gl.bindVertexArray(sphere.vao);
   ff.drawElements(gl.TRIANGLES, sphere.indexCount, gl.UNSIGNED_SHORT, 0);
+  ff.disable(FF_TEXTURE_2D);
 
   ff.setMaterial({ ambient: [1, 1, 1, 1], diffuse: [1, 1, 1, 1] });
   for (const target of targets) {
     if (!target.activo) continue;
 
-    const scale = target.radio / projectileRadius;
-    mat4.fromTranslation(model, target.posicion);
-    mat4.scale(model, model, [scale, scale, scale]);
-
-    ff.setModelMatrix(model);
-    ff.setNormalMatrix(mat3.normalFromMat4(normalMatrix, model));
-    gl.bindVertexArray(sphere.vao);
-    ff.drawElements(gl.TRIANGLES, sphere.indexCount, gl.UNSIGNED_SHORT, 0);
+    drawAutomatonDropAt(target.posicion, target.radio / ship.boundingRadius);
   }
 
   gl.bindVertexArray(null);
